@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aircraft Design Workspace</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f1a; }
+
+  /* Header */
+  .header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    height: 40px; background: #1a1a2e; color: #94a3b8;
+    display: flex; align-items: center; padding: 0 24px;
+    font-weight: 500; font-size: 13px; letter-spacing: 0.3px;
+    border-bottom: 1px solid #2a2a40;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  }
+
+  /* Main layout */
+  .panel-container {
+    display: flex; gap: 16px;
+    position: fixed; top: 52px; left: 16px; right: 16px; bottom: 16px;
+  }
+
+  /* Left panel */
+  .conv-panel {
+    width: 45%; background: #ffffff; border-radius: 12px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    display: flex; flex-direction: column; overflow: hidden;
+    position: relative;
+  }
+  .conv-panel-header {
+    padding: 14px 20px; font-weight: 600; font-size: 13px;
+    color: #64748b; text-transform: uppercase; letter-spacing: 1px;
+    border-bottom: 1px solid #e2e8f0; flex-shrink: 0;
+  }
+  .conv-scroll {
+    flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 80px;
+    scroll-behavior: smooth;
+  }
+
+  /* Messages */
+  .msg {
+    margin-bottom: 14px; padding: 12px 16px;
+    border-radius: 8px; line-height: 1.55; font-size: 14px;
+    color: #1e293b; display: none;
+    transition: opacity 0.4s ease;
+  }
+  .msg.visible { display: block; opacity: 1; animation: slideIn 0.25s ease-out; }
+  .msg.dimmed { opacity: 0.4; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .msg-user {
+    border-left: 4px solid #2563eb; background: #f0f6ff;
+  }
+  .msg-ai {
+    border-left: 4px solid #64748b; background: #f8fafc;
+  }
+  .msg-label {
+    font-weight: 700; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .msg-user .msg-label { color: #2563eb; }
+  .msg-ai .msg-label { color: #64748b; }
+  .msg strong { font-weight: 600; }
+  .obs-list { margin: 6px 0 0 18px; font-size: 13px; color: #334155; }
+  .obs-list li { margin-bottom: 6px; line-height: 1.5; }
+
+  /* Agent cards — standalone conversation elements */
+  .agent-cards {
+    display: none; margin-bottom: 14px;
+    gap: 8px;
+    animation: slideIn 0.25s ease-out;
+    transition: opacity 0.4s ease;
+    flex-wrap: wrap;
+  }
+  .agent-cards.visible { display: flex; }
+  .agent-cards.dimmed { opacity: 0.4; }
+  .agent-card {
+    padding: 10px 12px;
+    border-radius: 8px; font-size: 13px; line-height: 1.5;
+    flex: 1 1 45%; min-width: 0;
+  }
+  .agent-card .agent-header {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 4px;
+  }
+  .agent-card .agent-icon {
+    width: 18px; height: 18px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: #fff; flex-shrink: 0;
+  }
+  .agent-card .agent-label {
+    font-weight: 700; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .agent-card .agent-desc { color: #475569; font-size: 11px; }
+  .agent-card .thinking-dots { margin-top: 6px; }
+  .agent-uav {
+    border-left: 3px solid #f59e0b; background: #fffbeb;
+  }
+  .agent-uav .agent-label { color: #b45309; }
+  .agent-uav .agent-icon { background: #f59e0b; }
+  .agent-wing {
+    border-left: 3px solid #8b5cf6; background: #f5f3ff;
+  }
+  .agent-wing .agent-label { color: #6d28d9; }
+  .agent-wing .agent-icon { background: #8b5cf6; }
+  .agent-status {
+    display: none; margin-top: 6px; padding-top: 4px;
+    border-top: 1px solid rgba(0,0,0,0.06);
+    font-size: 11px; font-weight: 600; color: #16a34a;
+  }
+  .agent-status.visible { display: block; }
+
+  /* Thinking dots */
+  .thinking-dots span {
+    display: inline-block; width: 6px; height: 6px;
+    background: #94a3b8; border-radius: 50%; margin-right: 3px;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes pulse {
+    0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+    40% { opacity: 1; transform: scale(1.1); }
+  }
+
+  /* Input bar */
+  .input-bar {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    padding: 12px 20px; background: #fff;
+    border-top: 1px solid #e2e8f0;
+    display: none; z-index: 10;
+  }
+  .input-bar.visible { display: block; }
+  .input-bar-inner {
+    display: block;
+    background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px;
+    padding: 10px 14px; font-size: 14px; color: #1e293b;
+    min-height: 42px; line-height: 1.55;
+    position: relative;
+    transition: border-color 0.2s;
+  }
+  .input-bar.typing .input-bar-inner { border-color: #2563eb; }
+  .input-bar-inner .input-placeholder {
+    color: #94a3b8; position: absolute;
+  }
+  .input-bar-inner .input-text {
+    position: relative; z-index: 1;
+  }
+  .input-bar-inner .input-cursor {
+    display: inline-block; width: 2px; height: 1.2em;
+    background: #2563eb; vertical-align: text-bottom;
+    animation: blink 0.7s step-end infinite;
+    margin-left: 1px; position: relative; z-index: 1;
+  }
+  .input-bar-inner .input-cursor.hidden { display: none; }
+  .input-bar .send-hint {
+    font-size: 11px; color: #94a3b8; text-align: right;
+    margin-top: 4px; display: none;
+  }
+  .input-bar .send-hint.visible { display: block; }
+
+  /* Right panel */
+  .output-panel {
+    width: 55%; background: #ffffff; border-radius: 12px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+  .output-panel-header {
+    padding: 14px 20px; font-weight: 600; font-size: 13px;
+    color: #64748b; text-transform: uppercase; letter-spacing: 1px;
+    border-bottom: 1px solid #e2e8f0; flex-shrink: 0;
+  }
+  .output-area {
+    flex: 1; position: relative; overflow-y: auto;
+  }
+
+  /* Output items */
+  .output-item {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 16px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.5s ease-in;
+  }
+  .output-item.active { opacity: 1; pointer-events: auto; }
+  .output-item img {
+    max-width: 100%; max-height: 75vh; border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+  }
+
+  /* Placeholder */
+  .output-placeholder { text-align: center; color: #94a3b8; }
+  .output-placeholder .title { font-size: 20px; font-weight: 600; color: #64748b; margin-bottom: 6px; }
+  .output-placeholder .sub { font-size: 13px; }
+  .output-caption { text-align: center; font-size: 13px; color: #94a3b8; margin-top: 12px; }
+
+  /* Summary table */
+  .summary-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 16px; }
+  .summary-table th { background: #1e293b; color: #fff; padding: 10px 14px; text-align: left; font-weight: 600; }
+  .summary-table td { padding: 10px 14px; border-bottom: 1px solid #e2e8f0; }
+  .summary-table tr:nth-child(even) td { background: #f8fafc; }
+  .summary-table tr:nth-child(odd) td { background: #fff; }
+  .summary-table tr.highlight td { background: #f0f6ff !important; font-weight: 600; }
+  .table-caption { font-size: 15px; font-weight: 600; color: #1e293b; margin-bottom: 12px; }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Scrollbar */
+  .conv-scroll::-webkit-scrollbar { width: 6px; }
+  .conv-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="header">Aircraft Design Workspace</div>
+
+<div class="panel-container">
+  <!-- LEFT: Conversation -->
+  <div class="conv-panel">
+    <div class="conv-panel-header">Conversation</div>
+    <div class="conv-scroll" id="convScroll">
+
+      <!-- Step 1: User prompt -->
+      <div class="msg msg-user" data-step="1">
+        <div class="msg-label">You</div>
+        <span class="msg-body"></span>
+      </div>
+
+      <!-- Step 2: AI exploring -->
+      <div class="msg msg-ai" data-step="2" data-hide-dots-at="3">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">Checking existing designs in the library&hellip;</span>
+        <div class="thinking-dots"><span></span><span></span><span></span></div>
+      </div>
+
+      <!-- Step 3: AI found V-tail -->
+      <div class="msg msg-ai" data-step="3" data-output="out-vtail" data-hide-dots-at="4">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">There is already a <strong>V-Tail</strong> design available &mdash; I&rsquo;ll reuse it and implement 8 new designs for the remaining topologies.</span>
+        <div class="thinking-dots"><span></span><span></span><span></span></div>
+      </div>
+
+      <!-- Agent cards (standalone, shown from step 4) -->
+      <div class="agent-cards" data-show-at="4" id="agentCards">
+        <div class="agent-card agent-uav" id="agentA0">
+          <div class="agent-header">
+            <div class="agent-icon">C</div>
+            <div class="agent-label">Conventional</div>
+          </div>
+          <div class="agent-desc">Designing &middot; tapered wing &middot; H+V tail</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-wing" id="agentA1">
+          <div class="agent-header">
+            <div class="agent-icon">F</div>
+            <div class="agent-label">Flying Wing</div>
+          </div>
+          <div class="agent-desc">Designing &middot; swept tailless &middot; reflexed airfoil</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-uav" id="agentA2">
+          <div class="agent-header">
+            <div class="agent-icon">N</div>
+            <div class="agent-label">Canard</div>
+          </div>
+          <div class="agent-desc">Designing &middot; forward canard &middot; aft wing</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-wing" id="agentA3">
+          <div class="agent-header">
+            <div class="agent-icon">T</div>
+            <div class="agent-label">Tandem Wing</div>
+          </div>
+          <div class="agent-desc">Designing &middot; equal fore/aft lifting surfaces</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-uav" id="agentA4">
+          <div class="agent-header">
+            <div class="agent-icon">B</div>
+            <div class="agent-label">Box Wing</div>
+          </div>
+          <div class="agent-desc">Designing &middot; joined wingtip surfaces</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-wing" id="agentA5">
+          <div class="agent-header">
+            <div class="agent-icon">M</div>
+            <div class="agent-label">Twin Boom</div>
+          </div>
+          <div class="agent-desc">Designing &middot; dual tail booms &middot; pusher prop</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-uav" id="agentA6">
+          <div class="agent-header">
+            <div class="agent-icon">D</div>
+            <div class="agent-label">Delta Wing</div>
+          </div>
+          <div class="agent-desc">Designing &middot; low AR delta &middot; elevon control</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+        <div class="agent-card agent-wing" id="agentA7">
+          <div class="agent-header">
+            <div class="agent-icon">S</div>
+            <div class="agent-label">Strut-Braced</div>
+          </div>
+          <div class="agent-desc">Designing &middot; diagonal strut &middot; light wing spar</div>
+          <div class="thinking-dots"><span></span><span></span><span></span></div>
+          <div class="agent-status">&#10003; Design complete</div>
+        </div>
+      </div>
+
+      <!-- Step 5: All done, feasible defaults -->
+      <div class="msg msg-ai" data-step="5" data-output="out-feasible">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">Here are the initial unoptimised designs. These are feasible, satisfying key constraints such as trim and static stability. The strut-braced (L/D&thinsp;27.6), conventional (26.9) and canard (26.1) lead on aerodynamic efficiency. </span>
+      </div>
+
+      <!-- Step 6: User asks for optimised -->
+      <div class="msg msg-user" data-step="6">
+        <div class="msg-label">You</div>
+        <span class="msg-body"></span>
+      </div>
+
+      <!-- Step 7: AI explains mass blow-up issue + prompts -->
+      <div class="msg msg-ai" data-step="7">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">Before running the optimisation, there&rsquo;s an important consideration. A pure L/D objective creates a feedback loop: heavier structure &rarr; more lift area needed &rarr; higher L/D &mdash; with no penalty for total mass. You&rsquo;d get impressive numbers but impractical designs. To rank topologies fairly we should minimise <strong>D/L &times; mass</strong> jointly. Shall I run the optimisation with this combined objective?</span>
+      </div>
+
+      <!-- Step 8: User confirms -->
+      <div class="msg msg-user" data-step="8">
+        <div class="msg-label">You</div>
+        <span class="msg-body"></span>
+      </div>
+
+      <!-- Step 9: AI optimising (thinking) -->
+      <div class="msg msg-ai" data-step="9" data-hide-dots-at="10">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">Optimising all 9 designs&hellip;</span>
+        <div class="thinking-dots"><span></span><span></span><span></span></div>
+      </div>
+
+      <!-- Step 10: AI shows optimised -->
+      <div class="msg msg-ai" data-step="10" data-output="out-optimised">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">All 9 designs optimised with the D/L &times; mass objective. They are now shown on the dashboard.</span>
+      </div>
+
+      <!-- Step 11: User asks for ranking -->
+      <div class="msg msg-user" data-step="11">
+        <div class="msg-label">You</div>
+        <span class="msg-body"></span>
+      </div>
+
+      <!-- Step 12: AI running analysis -->
+      <div class="msg msg-ai" data-step="12" data-hide-dots-at="13">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">Running an analysis script across all 9 designs to help rank them and assess their performance.</span>
+        <div class="thinking-dots"><span></span><span></span><span></span></div>
+      </div>
+
+      <!-- Step 13: AI ranking table -->
+      <div class="msg msg-ai" data-step="13" data-output="out-ranking">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">The strut-braced and flying wing lead comfortably. The V-tail and canard have high L/D but pay a severe mass penalty &mdash; their scores reflect that.</span>
+      </div>
+
+      <!-- Step 14: User asks best design -->
+      <div class="msg msg-user" data-step="14">
+        <div class="msg-label">You</div>
+        <span class="msg-body"></span>
+      </div>
+
+      <!-- Step 15: AI flying wing recommendation -->
+      <div class="msg msg-ai" data-step="15" data-output="out-wing">
+        <div class="msg-label">Assistant</div>
+        <span class="msg-body">The Strut-Braced ranks first, but the <strong>Flying Wing</strong> (shown currently) is the stronger practical choice:</span>
+        <ul class="obs-list">
+          <li>L/D&thinsp;25.4 &mdash; virtually identical to the strut-braced (25.1), at a realistic 35.5&thinsp;kg total.</li>
+          <li>No strut interference drag or aeroelastic coupling &mdash; real-world strut performance is likely worse than the model captures.</li>
+          <li>Every kilogram of structure is load-bearing wing &mdash; no dead fuselage or tail boom mass.</li>
+          <li>The cleanest, most manufacturable design in the set.</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <!-- Input bar -->
+    <div class="input-bar" id="inputBar">
+      <div class="input-bar-inner">
+        <span class="input-placeholder" id="inputPlaceholder">Message assistant&hellip;</span>
+        <span class="input-text" id="inputText"></span>
+        <span class="input-cursor hidden" id="inputCursor"></span>
+      </div>
+      <div class="send-hint" id="sendHint">press space to send</div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Output -->
+  <div class="output-panel">
+    <div class="output-panel-header">Output</div>
+    <div class="output-area">
+
+      <div class="output-item active" id="out-placeholder">
+        <div class="output-placeholder">
+          <div class="title">Aircraft Design Workspace</div>
+          <div class="sub">Outputs will appear here</div>
+        </div>
+      </div>
+
+      <div class="output-item" id="out-vtail">
+        <img src="vtail_three_view.png" alt="V-Tail three-view">
+        <div class="output-caption">V-Tail &mdash; existing design, reused as-is</div>
+      </div>
+
+      <div class="output-item" id="out-feasible">
+        <img src="endurance_feasible.png" alt="9 designs — feasible defaults">
+        <div class="output-caption">9 endurance UAV designs &mdash; feasible (unoptimised) &middot; 20&thinsp;kg payload</div>
+      </div>
+
+      <div class="output-item" id="out-optimised">
+        <img src="endurance_optimised.png" alt="9 designs — optimised">
+        <div class="output-caption">9 endurance UAV designs &mdash; optimised (min D/L &times; mass)</div>
+      </div>
+
+      <div class="output-item" id="out-ranking">
+        <div style="width: 100%; max-width: 560px;">
+          <div class="table-caption">Ranking by D/L &times; Mass (lower is better)</div>
+          <table class="summary-table">
+            <thead>
+              <tr><th>Rank</th><th>Design</th><th>Mass (kg)</th><th>L/D</th><th>D/L &times; Mass</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>1</td><td>Strut-Braced</td><td>29.85</td><td>25.1</td><td>1.19</td></tr>
+              <tr><td>2</td><td>Flying Wing</td><td>35.45</td><td>25.4</td><td>1.40</td></tr>
+              <tr><td>3</td><td>Tandem Wing</td><td>33.84</td><td>17.9</td><td>1.90</td></tr>
+              <tr><td>4</td><td>Conventional</td><td>52.53</td><td>25.4</td><td>2.07</td></tr>
+              <tr><td>5</td><td>Twin Boom</td><td>70.22</td><td>27.9</td><td>2.51</td></tr>
+              <tr><td>6</td><td>Delta Wing</td><td>38.59</td><td>14.7</td><td>2.63</td></tr>
+              <tr><td>7</td><td>Box Wing</td><td>32.56</td><td>10.2</td><td>3.20</td></tr>
+              <tr><td>8</td><td>V-Tail</td><td>226.27</td><td>30.5</td><td>7.41</td></tr>
+              <tr><td>9</td><td>Canard</td><td>296.42</td><td>26.7</td><td>11.10</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="output-caption">Ranked by D/L &times; mass &mdash; lower is better</div>
+      </div>
+
+      <div class="output-item" id="out-wing">
+        <img src="flying_wing_three_view.png" alt="Flying Wing three-view">
+        <div class="output-caption">Flying Wing &mdash; recommended design &middot; L/D&thinsp;25.4 &middot; 35.5&thinsp;kg total &middot; 20&thinsp;kg payload</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var convScroll = document.getElementById('convScroll');
+  var inputBar = document.getElementById('inputBar');
+  var inputText = document.getElementById('inputText');
+  var inputPlaceholder = document.getElementById('inputPlaceholder');
+  var inputCursor = document.getElementById('inputCursor');
+  var sendHint = document.getElementById('sendHint');
+  var agentCards = document.getElementById('agentCards');
+  var allOutputs = document.querySelectorAll('.output-item');
+
+  // Completion order for agents (indices into agentA0..agentA7): scrambled
+  // Tandem, Delta, Box, Flying Wing, Strut-Braced, Canard, Twin Boom, Conventional
+  var agentOrder = [3, 6, 4, 1, 7, 2, 5, 0];
+
+  var userTexts = {
+    1:  "I need to design an endurance aircraft to carry a 20\u2009kg payload. I want to find the optimal lift-to-drag ratio, optimised over wingspan, velocity, angle of attack, and altitude between 5,000 and 10,000\u2009m. I\u2019d like 9 different designs covering the configuration space broadly \u2014 V-tail, flying wing, delta wing, canard, and others \u2014 with mass and L/D labelled for each.",
+    6:  "Show me the optimised designs.",
+    8:  "Yes please",
+    11: "Can you rank the designs based on their performance?",
+    14: "which is the best design, and why?"
+  };
+
+  var totalSteps = 15;
+  var isUserStep = {1: true, 6: true, 8: true, 11: true, 14: true};
+
+  function shouldShowInputAfter(step) {
+    var next = step + 1;
+    return next <= totalSteps && isUserStep[next];
+  }
+
+  var currentStep = 0;
+  var phase = 'idle';
+  var typeTimer = null;
+  var agentPhase = 0;
+
+  function getMsgByStep(s) {
+    return convScroll.querySelector('.msg[data-step="' + s + '"]');
+  }
+
+  // --- Input bar ---
+  function showInputBar() {
+    inputBar.classList.add('visible');
+    inputBar.classList.remove('typing');
+    inputText.textContent = '';
+    inputPlaceholder.style.display = '';
+    inputCursor.classList.add('hidden');
+    sendHint.classList.remove('visible');
+  }
+
+  function hideInputBar() {
+    inputBar.classList.remove('visible');
+    inputBar.classList.remove('typing');
+    inputText.textContent = '';
+    inputPlaceholder.style.display = '';
+    inputCursor.classList.add('hidden');
+    sendHint.classList.remove('visible');
+  }
+
+  function startTypingInBar(text) {
+    inputBar.classList.add('typing');
+    inputPlaceholder.style.display = 'none';
+    inputCursor.classList.remove('hidden');
+    inputText.textContent = '';
+    phase = 'typing';
+    var i = 0;
+    typeTimer = setInterval(function() {
+      if (i < text.length) {
+        inputText.textContent += text.charAt(i);
+        i++;
+      } else {
+        clearInterval(typeTimer);
+        typeTimer = null;
+        phase = 'ready';
+        sendHint.classList.add('visible');
+      }
+    }, 35);
+  }
+
+  function skipTypingInBar(text) {
+    if (typeTimer) clearInterval(typeTimer);
+    typeTimer = null;
+    inputText.textContent = text;
+    inputPlaceholder.style.display = 'none';
+    inputCursor.classList.remove('hidden');
+    phase = 'ready';
+    sendHint.classList.add('visible');
+  }
+
+  function sendMessage(step) {
+    var msgEl = getMsgByStep(step);
+    msgEl.querySelector('.msg-body').textContent = userTexts[step];
+    msgEl.classList.add('visible');
+    hideInputBar();
+    phase = 'idle';
+    currentStep = step;
+    updateAll();
+    if (shouldShowInputAfter(step)) showInputBar();
+  }
+
+  // --- Rendering ---
+  function updateAll() {
+    updateVisibility();
+    updateDimming();
+    updateAgentCards();
+    updateDots();
+    updateOutput();
+    scrollToBottom();
+  }
+
+  function updateVisibility() {
+    var allMsgs = convScroll.querySelectorAll('.msg[data-step]');
+    allMsgs.forEach(function(msg) {
+      var step = parseInt(msg.dataset.step, 10);
+      if (step <= currentStep) {
+        msg.classList.add('visible');
+        if (isUserStep[step] && userTexts[step]) {
+          var body = msg.querySelector('.msg-body');
+          if (!body.textContent) body.textContent = userTexts[step];
+        }
+      } else {
+        msg.classList.remove('visible');
+        msg.classList.remove('dimmed');
+        if (isUserStep[step]) {
+          msg.querySelector('.msg-body').textContent = '';
+        }
+      }
+    });
+  }
+
+  function updateDimming() {
+    var visibleEls = [];
+    convScroll.querySelectorAll('.msg[data-step], .agent-cards').forEach(function(el) {
+      if (el.classList.contains('visible')) visibleEls.push(el);
+    });
+    visibleEls.forEach(function(el, i) {
+      if (i < visibleEls.length - 2) {
+        el.classList.add('dimmed');
+      } else {
+        el.classList.remove('dimmed');
+      }
+    });
+  }
+
+  function updateAgentCards() {
+    var showAt = parseInt(agentCards.dataset.showAt, 10);
+    if (currentStep >= showAt) {
+      agentCards.classList.add('visible');
+      if (currentStep > 4) agentPhase = agentOrder.length;
+    } else {
+      agentCards.classList.remove('visible');
+      agentCards.classList.remove('dimmed');
+      agentPhase = 0;
+    }
+  }
+
+  function updateDots() {
+    // Message-level dots
+    convScroll.querySelectorAll('.msg[data-hide-dots-at]').forEach(function(msg) {
+      var hideAt = parseInt(msg.dataset.hideDotsAt, 10);
+      var dots = msg.querySelector(':scope > .thinking-dots');
+      if (dots) dots.style.display = (currentStep >= hideAt) ? 'none' : '';
+    });
+    // Agent card dots + status — each completes one at a time in agentOrder sequence
+    agentOrder.forEach(function(agentIdx, completionRank) {
+      var card = document.getElementById('agentA' + agentIdx);
+      if (!card) return;
+      var done = agentPhase > completionRank;
+      card.querySelector('.thinking-dots').style.display = done ? 'none' : '';
+      var status = card.querySelector('.agent-status');
+      if (done) status.classList.add('visible'); else status.classList.remove('visible');
+    });
+  }
+
+  function updateOutput() {
+    var activeOutput = 'out-placeholder';
+    for (var i = currentStep; i >= 1; i--) {
+      var msg = getMsgByStep(i);
+      if (msg && msg.classList.contains('visible') && msg.dataset.output) {
+        activeOutput = msg.dataset.output;
+        break;
+      }
+    }
+    allOutputs.forEach(function(item) {
+      item.classList.toggle('active', item.id === activeOutput);
+    });
+  }
+
+  function scrollToBottom() {
+    requestAnimationFrame(function() {
+      convScroll.scrollTop = convScroll.scrollHeight;
+    });
+  }
+
+  function showAiStep(step) {
+    var msgEl = getMsgByStep(step);
+    currentStep = step;
+    if (msgEl) msgEl.classList.add('visible');
+    updateAll();
+    if (shouldShowInputAfter(step)) showInputBar();
+    else if (step === totalSteps) showInputBarIdle();
+    else hideInputBar();
+  }
+
+  function showInputBarIdle() {
+    inputBar.classList.add('visible');
+    inputBar.classList.remove('typing');
+    inputText.textContent = '';
+    inputPlaceholder.style.display = '';
+    inputCursor.classList.add('hidden');
+    sendHint.classList.remove('visible');
+  }
+
+  function fullRender() {
+    updateAll();
+    if (shouldShowInputAfter(currentStep) || currentStep === 0) showInputBar();
+    else if (currentStep === totalSteps) showInputBarIdle();
+    else hideInputBar();
+  }
+
+  // --- Keypress handler ---
+  document.addEventListener('keydown', function(e) {
+    var forward = (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'PageDown');
+    var backward = (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp');
+    if (!forward && !backward) return;
+    e.preventDefault();
+
+    if (backward) {
+      if (typeTimer) clearInterval(typeTimer);
+      typeTimer = null;
+      phase = 'idle';
+      if (currentStep > 0) {
+        if (currentStep === 4) agentPhase = 0;
+        currentStep--;
+        fullRender();
+      }
+      return;
+    }
+
+    // Forward — stagger agent completions within step 4
+    if (currentStep === 4 && agentPhase < agentOrder.length) {
+      agentPhase++;
+      updateDots();
+      scrollToBottom();
+      return;
+    }
+
+    if (phase === 'typing') {
+      var next = currentStep + 1;
+      if (isUserStep[next] && userTexts[next]) skipTypingInBar(userTexts[next]);
+      return;
+    }
+    if (phase === 'ready') {
+      sendMessage(currentStep + 1);
+      return;
+    }
+
+    var next = currentStep + 1;
+    if (next > totalSteps) return;
+    if (isUserStep[next]) {
+      startTypingInBar(userTexts[next]);
+    } else {
+      showAiStep(next);
+    }
+  });
+
+  fullRender();
+})();
+</script>
+</body>
+</html>
